@@ -237,9 +237,9 @@ void AnovaNano::handle_notification_(const uint8_t *data, uint16_t len) {
 }
 
 void AnovaNano::handle_frame_(const Frame &frame) {
+  char frame_payload_buf[100];
   if (!this->in_flight_) {
     // PyAnova logs and drops data that arrives after the buffer was completed.
-    char frame_payload_buf[100];
     ESP_LOGD(TAG, "Unexpected frame (type %u): %s", frame.message_type, format_hex_pretty_to(frame_payload_buf, frame.payload));
     return;
   }
