@@ -197,7 +197,8 @@ void AnovaNano::loop() {
 void AnovaNano::send_next_() {
   Request req = std::move(this->queue_.front());
   this->queue_.pop_front();
-  ESP_LOGD(TAG, "-> %s %s", message_type_name(req.type), format_hex_pretty(req.frame).c_str());
+  char frame_buf[100];
+  ESP_LOGD(TAG, "-> %s %s", message_type_name(req.type), format_hex_pretty_to(frame_buf, req.frame));
   this->assembler_.reset();  // like PyAnova.send_command: fresh receive buffer per command
   // PyAnova: write_gatt_char(CHARACTERISTICS_WRITE, ..., response=False)
   auto status = esp_ble_gattc_write_char(this->parent_->get_gattc_if(), this->parent_->get_conn_id(),
@@ -216,13 +217,15 @@ void AnovaNano::send_next_() {
 // ---- Receive ---------------------------------------------------------------
 
 void AnovaNano::handle_notification_(const uint8_t *data, uint16_t len) {
-  ESP_LOGV(TAG, "<- chunk %s", format_hex_pretty(data, len).c_str());
+  char notif_buf[100];
+  ESP_LOGV(TAG, "<- chunk %s", format_hex_pretty_to(notif_buf, data, len));
   std::vector<std::vector<uint8_t>> frames;
   this->assembler_.feed(data, len, frames);
   for (const auto &raw : frames) {
     Frame frame;
     if (!parse_frame(raw.data(), raw.size(), frame)) {
-      ESP_LOGW(TAG, "Malformed frame: %s", format_hex_pretty(raw).c_str());
+      char malformed_buf[100];
+      ESP_LOGW(TAG, "Malformed frame: %s", format_hex_pretty_to(malformed_buf, raw));
       continue;
     }
     if (frame.domain != DOMAIN_CONFIG) {
@@ -236,13 +239,14 @@ void AnovaNano::handle_notification_(const uint8_t *data, uint16_t len) {
 void AnovaNano::handle_frame_(const Frame &frame) {
   if (!this->in_flight_) {
     // PyAnova logs and drops data that arrives after the buffer was completed.
-    ESP_LOGD(TAG, "Unexpected frame (type %u): %s", frame.message_type, format_hex_pretty(frame.payload).c_str());
+    char frame_payload_buf[100];
+    ESP_LOGD(TAG, "Unexpected frame (type %u): %s", frame.message_type, format_hex_pretty_to(frame_payload_buf, frame.payload));
     return;
   }
   const MessageType type = this->in_flight_type_;
   this->in_flight_ = false;
   ESP_LOGD(TAG, "<- %s (type %u) %s", message_type_name(type), frame.message_type,
-           format_hex_pretty(frame.payload).c_str());
+           format_hex_pretty_to(frame_payload_buf, frame.payload));
 
   const uint8_t *p = frame.payload.data();
   const size_t n = frame.payload.size();
